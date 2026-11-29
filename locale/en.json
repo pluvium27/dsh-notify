@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Desktop notifications",
+    "description": "Sends a desktop notification through notify-send when a tool needs approval, DSH asks you a question, a turn finishes or fails, or a goal completes, and mirrors the active session state in the browser tab title (approval, running, unread completion). It only observes: answers still come from the normal DSH UI. Turning the plugin off removes both the notifications and the tab title marker. Notification text language follows the language option (zh/en)."
+  }
+}

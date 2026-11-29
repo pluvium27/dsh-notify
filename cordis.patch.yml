@@ -1,0 +1,27 @@
+# dsh-notify bundle patch: one Host row drives the desktop notifications.
+# The browser half is the package's dsh.client artifact and needs no row.
+- insert:
+    - id: dsh-notify
+      name: dsh-notify
+      config:
+        appName: DeepSeek Harness
+        language: zh
+        separator: ''
+        subjectSeparator: ''
+        icon: ''
+        notifyOnApproval: true
+        notifyOnQuestion: true
+        notifyOnTurnEnd: true
+        notifyOnError: true
+        notifyOnGoal: true
+        notifyOnAbort: false
+        includeSubagents: true
+        approvalTimeout: 0
+        questionTimeout: 0
+        turnTimeout: 8000
+        errorTimeout: 12000
+        goalTimeout: 8000
+        closeOnAnswer: true
+        openButton: true
+        answerFromNotification: true
+        maxBodyChars: 180

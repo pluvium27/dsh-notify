@@ -1,0 +1,55 @@
+{
+  "name": "dsh-notify",
+  "version": "0.1.0",
+  "description": "Notify through notify-send when DSH needs you, and mirror the state in the browser tab title.",
+  "license": "MIT",
+  "author": "pluvium27",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pluvium27/dsh-notify"
+  },
+  "homepage": "https://github.com/pluvium27/dsh-notify#readme",
+  "bugs": {
+    "url": "https://github.com/pluvium27/dsh-notify/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "notifications",
+    "notify-send"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "icon-notify.svg",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout"
+      ]
+    }
+  },
+  "engines": {
+    "dsh": "^0.2.3-alpha.3"
+  }
+}
