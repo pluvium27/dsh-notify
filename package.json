@@ -1,6 +1,6 @@
 {
   "name": "dsh-notify",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Notify through notify-send when DSH needs you, and mirror the state in the browser tab title.",
   "license": "MIT",
   "author": "pluvium27",

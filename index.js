@@ -2,11 +2,13 @@
  * dsh-notify — Host half.
  *
  * Turns DSH's "someone needs you" moments into freedesktop desktop
- * notifications. It only observes: it never answers an approval, never
- * rewrites a turn, and never lets a notification failure reach the caller.
+ * notifications. Approvals and yes/no questions can be settled from the
+ * notification buttons, but the in-page card stays available either way; a
+ * notification failure never reaches the caller.
  */
 import { notify, notifyWithAction, closeNotification, forget, shutdown } from './lib/notify.js'
-import { openHarness } from './lib/open.js'
+import { revealHarness } from './lib/open.js'
+import { installRevealRoute } from './lib/reveal.js'
 
 export const name = 'dsh-notify'
 
@@ -48,7 +50,9 @@ const TEXT = {
     separator: '::',
     subject: '@',
     subagent: '子代理',
-    open: '打开 DSH',
+    open: '详情',
+    approveOnce: '批准一次',
+    reject: '不批准',
     doneBody: '打开 DSH 查看这一轮的结果。',
     errorBody: '这一轮以错误结束。',
     truncatedBody: '输出达到长度上限，这一轮提前结束。',
@@ -71,7 +75,9 @@ const TEXT = {
     separator: '::',
     subject: '@',
     subagent: 'Subagent',
-    open: 'Open DSH',
+    open: 'Details',
+    approveOnce: 'Allow once',
+    reject: 'Deny',
     doneBody: 'Open DSH to read this turn.',
     errorBody: 'The turn ended with an error.',
     truncatedBody: 'The output hit the length limit.',
@@ -280,6 +286,12 @@ export function apply(ctx, rawConfig) {
   /** Session id → time of the last completed-goal notification. */
   const lastGoalDoneAt = new Map()
 
+  /** Host → page channel for switching the visible session; absent without a web server. */
+  let reveal
+  ctx.inject(['webServer'], (scope) => {
+    reveal = installRevealRoute(scope)
+  })
+
   const sessionOf = (agent) => {
     try { return agent?.id ? ctx.get('sessions')?.get?.(agent.id) : undefined } catch { return undefined }
   }
@@ -354,30 +366,41 @@ export function apply(ctx, rawConfig) {
     return notifyWithAction({ ...base, actions: list })
   }
 
-  /** Bring the GUI forward. */
-  const openDsh = () => {
+  /** Focus the Desktop app, then ask open pages to switch to this session. */
+  const revealSession = (session) => {
     let url
     try {
       url = ctx.get('webApp')?.getAdvertisedUrl?.() ?? ctx.get('webServer')?.getOrigin?.()
     } catch { /* no web runtime in this profile */ }
-    void openHarness(typeof url === 'string' ? url : undefined)
+    const parent = session?.header?.origin === 'subagent' ? session?.header?.parentSession : undefined
+    const target = parent !== undefined ? String(parent) : session?.id !== undefined ? String(session.id) : undefined
+    void revealHarness(typeof url === 'string' ? url : undefined)
+    if (target !== undefined) reveal?.broadcast(target)
   }
 
-  /** Handle the "open" button of a one-button notification. */
-  const handleAction = (delivery) => {
+  /** Handle the "details" button of a notification. */
+  const handleAction = (delivery, session) => {
     void delivery.action.then((action) => {
-      if (action === 'open') openDsh()
+      if (action === 'open') revealSession(session)
     })
   }
 
   ctx.on('approval/request', (request, next) => {
+    // The in-page card stays available; a notification button may settle first.
     const outcome = next()
+    outcome.catch(() => {})
     if (!cfg.notifyOnApproval || !request) return outcome
     const session = sessionOf(request.agent)
     const key = `approval:${request.agent?.id ?? 'unknown'}`
     const reason = localized(request.displayReason, ['zh', 'en'])
       ?? (typeof request.reason === 'string' ? cleanInline(request.reason) : '')
     const body = clamp(reason, cfg.maxBodyChars)
+    const decided = cfg.answerFromNotification ? Promise.withResolvers() : undefined
+    const actions = []
+    if (decided !== undefined) {
+      actions.push({ name: 'approve', label: text.approveOnce }, { name: 'reject', label: text.reject })
+    }
+    if (cfg.openButton) actions.push({ name: 'open', label: text.open })
     const delivery = attention({
       key,
       summary: titleFor(text.approve, session, request.toolName || 'tool'),
@@ -385,16 +408,19 @@ export function apply(ctx, rawConfig) {
       urgency: 'critical',
       timeout: cfg.approvalTimeout,
       category: 'x-dsh.approval',
-    }, cfg.openButton ? [{ name: 'open', label: text.open }] : [])
-    handleAction(delivery)
-    if (cfg.closeOnAnswer) {
-      const close = () => {
-        void delivery.id.then((id) => {
-          if (id !== undefined) void closeNotification(id, key)
-        })
-      }
-      outcome.then(close, close)
+    }, actions)
+    void delivery.action.then((action) => {
+      if (action === 'approve') decided?.resolve('allowed-once')
+      else if (action === 'reject') decided?.resolve('rejected')
+      else if (action === 'open') revealSession(session)
+    })
+    const close = () => {
+      void delivery.id.then((id) => {
+        if (id !== undefined) void closeNotification(id, key)
+      })
     }
+    if (decided !== undefined) return Promise.race([outcome, decided.promise]).finally(close)
+    if (cfg.closeOnAnswer) outcome.then(close, close)
     return outcome
   })
 
@@ -424,7 +450,7 @@ export function apply(ctx, rawConfig) {
         timeout: cfg.questionTimeout,
         category: 'x-dsh.question',
       }, cfg.openButton ? [{ name: 'open', label: text.open }] : [])
-      handleAction(delivery)
+      handleAction(delivery, session)
       if (cfg.closeOnAnswer) {
         const close = () => {
           void delivery.id.then((id) => {
@@ -458,7 +484,7 @@ export function apply(ctx, rawConfig) {
     void delivery.action.then((action) => {
       if (action === 'approve') decided.resolve({ answers: [{ id: decision.id, selected: [decision.approve] }] })
       else if (action === 'reject') decided.resolve({ answers: [{ id: decision.id, selected: [decision.reject] }] })
-      else if (action === 'open') openDsh()
+      else if (action === 'open') revealSession(session)
     })
     const close = () => {
       void delivery.id.then((id) => {

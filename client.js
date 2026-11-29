@@ -119,6 +119,22 @@ window.__ModuleLoader__.load({
           id: 'dsh-notify',
           order: 1000,
         }, Title))
+
+        // Notifications ask the Host to show a session; the stream carries the
+        // request to every open page, which owns the actual navigation.
+        ctx.inject(['uiWorkspace'], (scope) => {
+          scope.effect(() => {
+            if (typeof EventSource === 'undefined') return
+            const source = new EventSource('/dsh-notify/reveal')
+            source.onmessage = (event) => {
+              let data
+              try { data = JSON.parse(event.data) } catch { return }
+              if (typeof data?.sessionId !== 'string' || data.sessionId === '') return
+              try { scope.uiWorkspace.openSession(data.sessionId) } catch { /* session already gone */ }
+            }
+            return () => { source.close() }
+          }, 'dsh-notify: reveal stream')
+        })
       },
     }
   },

@@ -32,7 +32,9 @@ server; `xdotool` and `gdbus` are optional.
   dismiss instead of closing automatically when you answer.
 - `libnotify` 0.8 or newer for the "open DSH" button (`notify-send -A`); older
   versions silently fall back to a notification without the button.
-- `xdotool` (X11) is optional; without it the button falls back to `xdg-open`.
+- The Desktop app handles the `dsh:` scheme, which is how the "详情" button
+  focuses it (single instance, works on Wayland). Without the Desktop app the
+  button tries `kdotool` (KDE Wayland) or `xdotool` (X11), then the browser.
 
 ## Configuration
 
@@ -67,8 +69,8 @@ The row is `dsh-notify`. Override it in the profile's `cordis.patch.yml`:
 | `errorTimeout` | `12000` | Error expiry in ms. |
 | `goalTimeout` | `8000` | Goal expiry in ms. |
 | `closeOnAnswer` | `true` | Close the notification once the approval/question settles. |
-| `openButton` | `true` | Put an "open DSH" button on approval and question notifications; clicking focuses the Harness window, or opens the GUI URL when no window can be found. |
-| `answerFromNotification` | `true` | Let a yes/no intent question (tool approval prompts and plan review) be answered from the notification buttons. The in-page card stays available; whichever answers first wins. Other questions, including `ask_user_question`, keep the "open DSH" button only. |
+| `openButton` | `true` | Put a "详情" button on approval and question notifications; clicking focuses the Desktop app and switches the page to that session, falling back to `kdotool`/`xdotool`, then the GUI URL in a browser. |
+| `answerFromNotification` | `true` | Settle tool approvals (批准一次 / 不批准) and yes/no intent questions (plan review, CUA approvals) from the notification buttons. The in-page card stays available; whichever answers first wins. Other questions, including `ask_user_question` batches, keep the "详情" button only. |
 | `maxBodyChars` | `180` | Trim point for the notification body. |
 
 Titles read `state@session` with attributes appended by `::`:
@@ -87,11 +89,10 @@ though DSH reports the error twice.
 
 ## Limitations
 
-- Only yes/no intent questions (CUA approvals, plan review) can be answered
-  from a notification. Ordinary `ask_user_question` batches and tool approvals
-  cannot: their answers belong to the browser-side answerer, and the Host only
-  exposes `userQuestions.answer()` for timed questions that already turned
-  pending. Those keep the "open DSH" button.
+- Tool approvals and yes/no intent questions (CUA approvals, plan review) can
+  be settled from a notification. Ordinary `ask_user_question` batches cannot:
+  their answers belong to the browser-side answerer, and the Host only exposes
+  `userQuestions.answer()` for timed questions that already turned pending.
 - When a notification answers first, the in-page card can stay visible until
   the tool result arrives; answering twice is harmless, the first answer wins.
 - Notifications still appear while the page is focused; there is no presence
